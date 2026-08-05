@@ -1,0 +1,15 @@
+{
+  "name": "delivery-evaluation-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ollama 기반 배달 상담 챗봇과 AI 품질 평가 웹훅 어댑터",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

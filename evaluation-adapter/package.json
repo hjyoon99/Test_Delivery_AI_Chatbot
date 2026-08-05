@@ -1,0 +1,16 @@
+{
+  "name": "customer-ai-evaluation-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env src/adapter.mjs",
+    "check": "node --check src/adapter.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@aieval/sdk": "file:vendor/aieval-sdk-0.0.1.tgz"
+  }
+}

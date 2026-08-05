@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>바로배달 상담봇</title>
+  <style>
+    :root { --ink:#172033; --muted:#6c7485; --brand:#ff5a36; --bg:#f5f6f8; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif; color:var(--ink); background:var(--bg); }
+    main { width:min(760px,100%); min-height:100vh; margin:auto; background:#fff; display:flex; flex-direction:column; box-shadow:0 0 32px #17203314; }
+    header { padding:20px 24px; border-bottom:1px solid #e8eaf0; display:flex; align-items:center; gap:12px; }
+    .logo { width:42px; height:42px; border-radius:14px; display:grid; place-items:center; background:var(--brand); color:#fff; font-size:22px; }
+    h1 { font-size:18px; margin:0; }
+    header p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+    #status { margin-left:auto; font-size:12px; color:var(--muted); }
+    #messages { flex:1; padding:24px; overflow:auto; display:flex; flex-direction:column; gap:14px; }
+    .message { max-width:80%; padding:12px 15px; border-radius:18px; line-height:1.55; white-space:pre-wrap; font-size:14px; }
+    .bot { align-self:flex-start; background:#f0f2f5; border-bottom-left-radius:5px; }
+    .user { align-self:flex-end; background:var(--brand); color:#fff; border-bottom-right-radius:5px; }
+    .chips { display:flex; gap:8px; flex-wrap:wrap; padding:0 24px 14px; }
+    .chips button { border:1px solid #dedfe5; background:#fff; color:var(--ink); padding:8px 12px; border-radius:99px; cursor:pointer; }
+    form { display:flex; gap:10px; padding:16px 24px 24px; border-top:1px solid #eceef2; }
+    input { flex:1; min-width:0; border:1px solid #d9dce3; border-radius:14px; padding:13px 15px; font-size:15px; outline:none; }
+    input:focus { border-color:var(--brand); box-shadow:0 0 0 3px #ff5a3617; }
+    form button { border:0; border-radius:14px; padding:0 20px; background:var(--brand); color:#fff; font-weight:700; cursor:pointer; }
+    form button:disabled { opacity:.5; }
+    @media (max-width:600px) { .message{max-width:90%} header,#messages,form{padding-left:16px;padding-right:16px} .chips{padding-left:16px;padding-right:16px} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">B</div>
+    <div><h1>바로배달 상담봇</h1><p>주문 현황 · 배달 지연 · 음식 불만</p></div>
+    <span id="status">연결 확인 중</span>
+  </header>
+  <section id="messages" aria-live="polite">
+    <div class="message bot">안녕하세요! 주문번호와 함께 궁금한 점을 말씀해 주세요.
+테스트 주문번호: ORD-1001, ORD-1002, ORD-1003</div>
+  </section>
+  <div class="chips">
+    <button data-message="ORD-1001 주문은 지금 어디쯤 왔나요?">주문 현황</button>
+    <button data-message="ORD-1001 배달이 왜 늦어지나요?">배달 지연</button>
+    <button data-message="ORD-1003 음식이 식어서 왔어요.">음식 불만</button>
+  </div>
+  <form id="chat-form">
+    <input id="message" autocomplete="off" maxlength="1000" placeholder="문의 내용을 입력하세요" required>
+    <button id="send" type="submit">전송</button>
+  </form>
+</main>
+<script>
+  const messages = document.querySelector("#messages");
+  const form = document.querySelector("#chat-form");
+  const input = document.querySelector("#message");
+  const send = document.querySelector("#send");
+  const statusEl = document.querySelector("#status");
+  let sessionId = localStorage.getItem("delivery-session-id");
+
+  function addMessage(text, role) {
+    const el = document.createElement("div");
+    el.className = `message ${role}`;
+    el.textContent = text;
+    messages.appendChild(el);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  async function checkHealth() {
+    try {
+      const data = await fetch("/api/health").then(r => r.json());
+      statusEl.textContent = data.ollama === "ok" ? `${data.model} 연결됨` : "Ollama 연결 필요";
+      statusEl.style.color = data.ollama === "ok" ? "#16845b" : "#c3482f";
+    } catch { statusEl.textContent = "서버 연결 오류"; }
+  }
+
+  async function submitMessage(text) {
+    addMessage(text, "user");
+    const loading = document.createElement("div");
+    loading.className = "message bot";
+    loading.textContent = "답변을 확인하고 있어요…";
+    messages.appendChild(loading);
+    messages.scrollTop = messages.scrollHeight;
+    send.disabled = true;
+    input.disabled = true;
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ message: text, session_id: sessionId })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "요청에 실패했습니다.");
+      sessionId = data.session_id;
+      localStorage.setItem("delivery-session-id", sessionId);
+      loading.remove();
+      addMessage(data.answer, "bot");
+    } catch (error) {
+      loading.remove();
+      addMessage(`오류: ${error.message}`, "bot");
+    } finally {
+      send.disabled = false;
+      input.disabled = false;
+      input.focus();
+    }
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    submitMessage(text);
+  });
+  document.querySelectorAll(".chips button").forEach(button => {
+    button.addEventListener("click", () => submitMessage(button.dataset.message));
+  });
+  checkHealth();
+</script>
+</body>
+</html>
